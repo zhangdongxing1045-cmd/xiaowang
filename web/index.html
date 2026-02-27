@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>小汪管家 - 宠物狗日常管理</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- 登录页面 -->
+    <div class="login-page" v-if="!isLoggedIn">
+      <div class="login-card">
+        <div class="login-logo">🐕</div>
+        <h1>小汪管家</h1>
+        <p class="login-subtitle">宠物狗日常管理</p>
+        
+        <div class="login-form">
+          <div class="form-group">
+            <input type="tel" v-model="loginForm.phone" placeholder="手机号" maxlength="11">
+          </div>
+          <div class="form-group">
+            <input type="password" v-model="loginForm.password" placeholder="密码">
+          </div>
+          <button class="btn-primary btn-block" @click="login">登录</button>
+          <button class="btn-secondary btn-block" @click="showRegister = true">注册账号</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 注册弹窗 -->
+    <div class="modal" v-if="showRegister">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>注册账号</h3>
+          <button class="modal-close" @click="showRegister = false">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label>手机号</label>
+            <input type="tel" v-model="registerForm.phone" placeholder="请输入手机号" maxlength="11">
+          </div>
+          <div class="form-group">
+            <label>密码</label>
+            <input type="password" v-model="registerForm.password" placeholder="请输入密码（至少6位）">
+          </div>
+          <div class="form-group">
+            <label>确认密码</label>
+            <input type="password" v-model="registerForm.confirmPassword" placeholder="请再次输入密码">
+          </div>
+          <div class="form-group">
+            <label>昵称</label>
+            <input type="text" v-model="registerForm.nickname" placeholder="请输入昵称">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-secondary" @click="showRegister = false">取消</button>
+          <button class="btn-primary" @click="register">注册</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 主应用 -->
+    <template v-if="isLoggedIn">
+      <!-- 侧边栏 -->
+      <aside class="sidebar" :class="{ collapsed: sidebarCollapsed }">
+        <div class="logo">
+          <span class="logo-icon">🐕</span>
+          <span class="logo-text">小汪管家</span>
+        </div>
+        <nav class="nav-menu">
+          <a href="#" class="nav-item" :class="{ active: currentPage === 'home' }" @click.prevent="switchPage('home')">
+            <span class="nav-icon">🏠</span>
+            <span class="nav-text">首页</span>
+          </a>
+          <a href="#" class="nav-item" :class="{ active: currentPage === 'walk' }" @click.prevent="switchPage('walk')">
+            <span class="nav-icon">🦮</span>
+            <span class="nav-text">遛狗</span>
+          </a>
+          <a href="#" class="nav-item" :class="{ active: currentPage === 'feed' }" @click.prevent="switchPage('feed')">
+            <span class="nav-icon">🍖</span>
+            <span class="nav-text">喂食</span>
+          </a>
+          <a href="#" class="nav-item" :class="{ active: currentPage === 'poop' }" @click.prevent="switchPage('poop')">
+            <span class="nav-icon">💩</span>
+            <span class="nav-text">排便</span>
+          </a>
+          <a href="#" class="nav-item" :class="{ active: currentPage === 'health' }" @click.prevent="switchPage('health')">
+            <span class="nav-icon">❤️</span>
+            <span class="nav-text">健康</span>
+          </a>
+          <a href="#" class="nav-item" :class="{ active: currentPage === 'stats' }" @click.prevent="switchPage('stats')">
+            <span class="nav-icon">📊</span>
+            <span class="nav-text">统计</span>
+          </a>
+          <a href="#" class="nav-item" :class="{ active: currentPage === 'pets' }" @click.prevent="switchPage('pets')">
+            <span class="nav-icon">🐕‍🦺</span>
+            <span class="nav-text">宠物</span>
+          </a>
+        </nav>
+        <div class="sidebar-footer">
+          <button class="theme-toggle" @click="toggleTheme">
+            {{ isDark ? '☀️ 浅色' : '🌙 深色' }}
+          </button>
+          <button class="logout-btn" @click="logout">
+            🚪 退出登录
+          </button>
+        </div>
+      </aside>
+
+      <!-- 主内容区 -->
+      <main class="main-content">
+        <!-- 顶部栏 -->
+        <header class="topbar">
+          <button class="menu-toggle" @click="sidebarCollapsed = !sidebarCollapsed">☰</button>
+          <div class="pet-selector" @click="showPetSelector = true">
+            <span class="pet-avatar">{{ currentPet?.name?.[0] || '🐕' }}</span>
+            <span class="pet-name">{{ currentPet?.name || '添加宠物' }}</span>
+            <span class="dropdown-icon">▼</span>
+          </div>
+          <div class="topbar-actions">
+            <span class="user-info">{{ currentUser?.nickname }}</span>
+            <button class="sync-btn" @click="syncData">☁️ 同步</button>
+          </div>
+        </header>
+
+        <!-- 首页 -->
+        <div class="page" v-if="currentPage === 'home'">
+          <div class="welcome-card">
+            <div class="welcome-info">
+              <h2>你好，{{ currentPet?.name || '添加你的宠物' }}</h2>
+              <p>{{ todayDate }}</p>
+            </div>
+            <div class="quick-stats">
+              <div class="stat-item">
+                <span class="stat-value">{{ todayStats.walk }}</span>
+                <span class="stat-label">遛狗</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-value">{{ todayStats.feed }}</span>
+                <span class="stat-label">喂食</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-value">{{ todayStats.poop }}</span>
+                <span class="stat-label">排便</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="quick-actions">
+            <h3>快捷操作</h3>
+            <div class="action-grid">
+              <button class="action-btn walk" @click="quickWalk">
+                <span class="action-icon">🦮</span>
+                <span>遛狗</span>
+              </button>
+              <button class="action-btn feed" @click="quickFeed">
+                <span class="action-icon">🍖</span>
+                <span>喂食</span>
+              </button>
+              <button class="action-btn poop" @click="quickPoop">
+                <span class="action-icon">💩</span>
+                <span>排便</span>
+              </button>
+              <button class="action-btn health" @click="switchPage('health')">
+                <span class="action-icon">❤️</span>
+                <span>健康</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="recent-records">
+            <h3>最近记录</h3>
+            <div class="record-list">
+              <div class="record-item" v-for="record in recentRecords" :key="record.id">
+                <span class="record-icon">{{ record.icon }}</span>
+                <div class="record-info">
+                  <span class="record-title">{{ record.title }}</span>
+                  <span class="record-time">{{ record.time }}</span>
+                </div>
+              </div>
+              <div class="empty-state" v-if="recentRecords.length === 0">
+                暂无记录，开始记录吧
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 遛狗页面 -->
+        <div class="page" v-if="currentPage === 'walk'">
+          <div class="page-header">
+            <h2>遛狗记录</h2>
+            <button class="btn-primary" @click="startWalk" v-if="!isWalking">
+              🚶 开始遛狗
+            </button>
+            <button class="btn-danger" @click="endWalk" v-else>
+              ⏹️ 结束遛狗 ({{ walkDuration }})
+            </button>
+          </div>
+
+          <div class="reminder-section">
+            <h3>遛狗提醒</h3>
+            <div class="reminder-list">
+              <div class="reminder-item" v-for="(reminder, index) in walkReminders" :key="index">
+                <span class="reminder-time">{{ reminder.time }}</span>
+                <span class="reminder-title">{{ reminder.title }}</span>
+                <label class="switch">
+                  <input type="checkbox" v-model="reminder.enabled">
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <button class="btn-add" @click="addWalkReminder">+ 添加提醒</button>
+            </div>
+          </div>
+
+          <div class="records-section">
+            <h3>遛狗记录</h3>
+            <div class="record-list">
+              <div class="record-item" v-for="record in walkRecords" :key="record.id">
+                <span class="record-icon">🦮</span>
+                <div class="record-info">
+                  <span class="record-title">{{ record.duration }} 分钟</span>
+                  <span class="record-time">{{ record.time }}</span>
+                </div>
+                <span class="record-tag completed">已完成</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 喂食页面 -->
+        <div class="page" v-if="currentPage === 'feed'">
+          <div class="page-header">
+            <h2>喂食管理</h2>
+            <button class="btn-primary" @click="quickFeed">🍖 快速喂食</button>
+          </div>
+
+          <div class="reminder-section">
+            <h3>喂食提醒</h3>
+            <div class="reminder-list">
+              <div class="reminder-item" v-for="(reminder, index) in feedReminders" :key="index">
+                <span class="reminder-time">{{ reminder.time }}</span>
+                <span class="reminder-title">{{ reminder.title }}</span>
+                <label class="switch">
+                  <input type="checkbox" v-model="reminder.enabled">
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="records-section">
+            <h3>喂食记录</h3>
+            <div class="record-list">
+              <div class="record-item" v-for="record in feedRecords" :key="record.id">
+                <span class="record-icon">🍖</span>
+                <div class="record-info">
+                  <span class="record-title">{{ record.foodType }}</span>
+                  <span class="record-time">{{ record.time }}</span>
+                </div>
+                <span class="record-tag completed">已完成</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="stats-cards">
+            <div class="stat-card">
+              <span class="stat-value">{{ weeklyStats.feedCount }}</span>
+              <span class="stat-label">本周喂食次数</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-value">{{ weeklyStats.avgAmount }}</span>
+              <span class="stat-label">平均喂食量</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 排便页面 -->
+        <div class="page" v-if="currentPage === 'poop'">
+          <div class="page-header">
+            <h2>排便记录</h2>
+          </div>
+
+          <div class="quick-record">
+            <button class="quick-btn normal" @click="recordPoop('normal')">💩 正常</button>
+            <button class="quick-btn loose" @click="recordPoop('loose')">💦 稀便</button>
+            <button class="quick-btn constipation" @click="recordPoop('constipation')">🔒 便秘</button>
+          </div>
+
+          <div class="today-stats">
+            <div class="stat-item">
+              <span class="stat-value">{{ todayStats.poop }}</span>
+              <span class="stat-label">今日次数</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-value">{{ poopStats.normal }}</span>
+              <span class="stat-label">正常</span>
+            </div>
+            <div class="stat-item warning">
+              <span class="stat-value">{{ poopStats.issue }}</span>
+              <span class="stat-label">异常</span>
+            </div>
+          </div>
+
+          <div class="records-section">
+            <h3>排便记录</h3>
+            <div class="record-list">
+              <div class="record-item" v-for="record in poopRecords" :key="record.id">
+                <span class="record-icon">💩</span>
+                <div class="record-info">
+                  <span class="record-title">{{ getPoopStatus(record.status) }}</span>
+                  <span class="record-time">{{ record.time }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="chart-section">
+            <h3>本周趋势</h3>
+            <div class="chart">
+              <div class="chart-bar" v-for="day in weeklyPoopStats" :key="day.date">
+                <div class="bar" :style="{ height: day.count * 20 + 'px' }"></div>
+                <span class="bar-label">{{ day.day }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 健康页面 -->
+        <div class="page" v-if="currentPage === 'health'">
+          <div class="page-header">
+            <h2>健康档案</h2>
+          </div>
+
+          <div class="health-section">
+            <h3>体重记录</h3>
+            <div class="weight-card">
+              <div class="weight-value">{{ latestWeight || '--' }} <span>kg</span></div>
+              <button class="btn-small" @click="showWeightModal = true">+ 记录体重</button>
+            </div>
+          </div>
+
+          <div class="health-section">
+            <h3>疫苗接种</h3>
+            <div class="health-list">
+              <div class="health-item" v-for="record in vaccineRecords" :key="record.id">
+                <span class="health-icon">💉</span>
+                <div class="health-info">
+                  <span class="health-title">{{ record.type }}</span>
+                  <span class="health-date">{{ record.date }}</span>
+                </div>
+              </div>
+              <button class="btn-add" @click="addVaccine">+ 添加疫苗记录</button>
+            </div>
+          </div>
+
+          <div class="health-section">
+            <h3>驱虫记录</h3>
+            <div class="health-list">
+              <div class="health-item" v-for="record in dewormingRecords" :key="record.id">
+                <span class="health-icon">💊</span>
+                <div class="health-info">
+                  <span class="health-title">{{ record.type }}</span>
+                  <span class="health-date">{{ record.date }}</span>
+                </div>
+              </div>
+              <button class="btn-add" @click="addDeworming">+ 添加驱虫记录</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 统计页面 -->
+        <div class="page" v-if="currentPage === 'stats'">
+          <div class="page-header">
+            <h2>数据统计</h2>
+            <div class="period-selector">
+              <button :class="{ active: statsPeriod === 'day' }" @click="statsPeriod = 'day'">今日</button>
+              <button :class="{ active: statsPeriod === 'week' }" @click="statsPeriod = 'week'">本周</button>
+              <button :class="{ active: statsPeriod === 'month' }" @click="statsPeriod = 'month'">本月</button>
+            </div>
+          </div>
+
+          <div class="stats-overview">
+            <div class="stat-card large">
+              <span class="stat-value">{{ summaryStats.walkCount }}</span>
+              <span class="stat-label">遛狗次数</span>
+            </div>
+            <div class="stat-card large">
+              <span class="stat-value">{{ summaryStats.walkMinutes }}</span>
+              <span class="stat-label">遛狗时长(分)</span>
+            </div>
+            <div class="stat-card large">
+              <span class="stat-value">{{ summaryStats.feedCount }}</span>
+              <span class="stat-label">喂食次数</span>
+            </div>
+            <div class="stat-card large">
+              <span class="stat-value">{{ summaryStats.poopCount }}</span>
+              <span class="stat-label">排便次数</span>
+            </div>
+          </div>
+
+          <div class="health-report">
+            <h3>健康报告</h3>
+            <div class="report-card">
+              <div class="report-item">
+                <span class="report-label">体重变化</span>
+                <span class="report-value">{{ healthReport.weightChange }}</span>
+              </div>
+              <div class="report-item">
+                <span class="report-label">排便健康</span>
+                <span class="report-value">{{ healthReport.poopHealth }}</span>
+              </div>
+              <div class="report-item">
+                <span class="report-label">总体评分</span>
+                <span class="report-value">{{ healthReport.overallScore }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 宠物管理页面 -->
+        <div class="page" v-if="currentPage === 'pets'">
+          <div class="page-header">
+            <h2>宠物管理</h2>
+            <button class="btn-primary" @click="showAddPet = true">+ 添加宠物</button>
+          </div>
+
+          <div class="pets-list">
+            <div class="pet-card" :class="{ active: pet.id === currentPet?.id }" v-for="pet in pets" :key="pet.id" @click="selectPet(pet)">
+              <div class="pet-avatar">{{ pet.name?.[0] || '🐕' }}</div>
+              <div class="pet-info">
+                <span class="pet-name">{{ pet.name }}</span>
+                <span class="pet-breed">{{ pet.breed || '未设置品种' }}</span>
+              </div>
+              <button class="btn-edit" @click.stop="editPet(pet)">编辑</button>
+            </div>
+            <div class="empty-state" v-if="pets.length === 0">
+              还没有添加宠物，点击上方添加
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- 弹窗：添加宠物 -->
+      <div class="modal" v-if="showAddPet">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h3>{{ editingPet ? '编辑宠物' : '添加宠物' }}</h3>
+            <button class="modal-close" @click="closePetModal">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="form-group">
+              <label>宠物名称 *</label>
+              <input type="text" v-model="petForm.name" placeholder="请输入宠物名称">
+            </div>
+            <div class="form-group">
+              <label>品种</label>
+              <input type="text" v-model="petForm.breed" placeholder="如：金毛、柯基">
+            </div>
+            <div class="form-group">
+              <label>性别</label>
+              <select v-model="petForm.gender">
+                <option value="">请选择</option>
+                <option value="male">公</option>
+                <option value="female">母</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>出生日期</label>
+              <input type="date" v-model="petForm.birthDate">
+            </div>
+            <div class="form-group">
+              <label>体重 (kg)</label>
+              <input type="number" v-model="petForm.weight" placeholder="体重">
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn-secondary" @click="closePetModal">取消</button>
+            <button class="btn-primary" @click="savePet">保存</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗：宠物选择 -->
+      <div class="modal" v-if="showPetSelector">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h3>选择宠物</h3>
+            <button class="modal-close" @click="showPetSelector = false">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="pet-option" v-for="pet in pets" :key="pet.id" @click="selectPet(pet)">
+              <span class="pet-avatar">{{ pet.name?.[0] }}</span>
+              <span class="pet-name">{{ pet.name }}</span>
+              <span class="check-icon" v-if="pet.id === currentPet?.id">✓</span>
+            </div>
+            <button class="btn-add full-width" @click="showAddPet = true; showPetSelector = false">+ 添加新宠物</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗：添加体重 -->
+      <div class="modal" v-if="showWeightModal">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h3>记录体重</h3>
+            <button class="modal-close" @click="showWeightModal = false">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="form-group">
+              <label>体重 (kg)</label>
+              <input type="number" v-model="weightForm.value" placeholder="请输入体重">
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn-secondary" @click="showWeightModal = false">取消</button>
+            <button class="btn-primary" @click="saveWeight">保存</button>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
